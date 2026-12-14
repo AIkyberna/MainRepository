@@ -83,7 +83,7 @@ static class UiTree
 
     public static object ReadActiveWindow()
     {
-        IntPtr hwnd = Native.GetForegroundWindow();
+        IntPtr hwnd = PickTargetWindow();
         if (hwnd == IntPtr.Zero)
             return Empty();
 
@@ -126,6 +126,65 @@ static class UiTree
     }
 
     static object Empty() => new { elements = Array.Empty<UiElement>() };
+
+    // Our own apps must never be the target: when the user presses Send in the
+    // chat client, the client becomes the foreground window. We walk the z-order
+    // from the foreground window downwards and take the first real window of
+    // another application.
+    static readonly string[] IgnoredProcesses =
+    {
+        "AICompanion.Desktop", "UiTreeApi", "Capri.Server", "devenv", "rider64"
+    };
+
+    static readonly string[] IgnoredClasses =
+    {
+        "Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"
+    };
+
+    static IntPtr PickTargetWindow()
+    {
+        IntPtr hwnd = Native.GetForegroundWindow();
+        for (int i = 0; i < 100 && hwnd != IntPtr.Zero; i++, hwnd = Native.GetWindow(hwnd, Native.GW_HWNDNEXT))
+        {
+            if (IsCandidate(hwnd))
+                return hwnd;
+        }
+        return IntPtr.Zero;
+    }
+
+    static bool IsCandidate(IntPtr hwnd)
+    {
+        if (!Native.IsWindowVisible(hwnd) || Native.IsIconic(hwnd))
+            return false;
+        if (Native.GetWindowTextLength(hwnd) == 0)
+            return false;
+
+        int cloaked;
+        if (Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0)
+            return false;
+
+        if ((Native.GetWindowLong(hwnd, Native.GWL_EXSTYLE) & Native.WS_EX_TOOLWINDOW) != 0)
+            return false;
+
+        var cls = new System.Text.StringBuilder(256);
+        Native.GetClassName(hwnd, cls, cls.Capacity);
+        if (Array.IndexOf(IgnoredClasses, cls.ToString()) >= 0)
+            return false;
+
+        Native.GetWindowThreadProcessId(hwnd, out uint pid);
+        try
+        {
+            string name = System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;
+            if (Array.IndexOf(IgnoredProcesses, name) >= 0)
+                return false;
+        }
+        catch
+        {
+            return false;
+        }
+
+        return true;
+    }
 }
 
 static class Native
@@ -135,7 +194,20 @@ static class Native
     public const uint MOUSEEVENTF_LEFTUP = 0x0004;
 
     [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    public const uint GW_HWNDNEXT = 2;
+    public const int GWL_EXSTYLE = -20;
+    public const int WS_EX_TOOLWINDOW = 0x00000080;
+    public const int DWMWA_CLOAKED = 14;
+
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr hWnd, uint cmd);
+    [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern int GetWindowTextLength(IntPtr hWnd);
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder text, int count);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
+    [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
     [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int dx, int dy, uint data, UIntPtr extra);
 }
