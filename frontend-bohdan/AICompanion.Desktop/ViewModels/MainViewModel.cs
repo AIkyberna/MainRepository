@@ -70,10 +70,23 @@ public partial class MainViewModel : ViewModelBase
         {
             var request = new ChatRequest(text, ConversationId);
             using var response = await Http.PostAsJsonAsync("/api/v1/chat/messages", request);
-            response.EnsureSuccessStatusCode();
 
-            var reply = await response.Content.ReadFromJsonAsync<ChatResponse>();
-            var failed = string.Equals(reply?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
+            ChatResponse? reply = null;
+            try
+            {
+                reply = await response.Content.ReadFromJsonAsync<ChatResponse>();
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+
+            if (reply is null && !response.IsSuccessStatusCode)
+            {
+                reply = new ChatResponse(null, $"Сервер повернув помилку {(int)response.StatusCode}", "Failed");
+            }
+
+            var failed = !response.IsSuccessStatusCode
+                || string.Equals(reply?.Status, "Failed", StringComparison.OrdinalIgnoreCase);
             Messages.Add(new Message
             {
                 Text = string.IsNullOrWhiteSpace(reply?.Content)
