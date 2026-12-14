@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:AICompanion.Desktop.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="500" d:DesignHeight="450"
+        x:Class="AICompanion.Desktop.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Icon="/Assets/avalonia-logo.ico"
+        Title="AICompanion.Desktop">
+
+    <Design.DataContext>
+        <!-- This only sets the DataContext for the previewer in an IDE,
+             to set the actual DataContext for runtime, set the DataContext property in code (look at App.axaml.cs) -->
+        <vm:MainViewModel />
+    </Design.DataContext>
+
+<Grid RowDefinitions="*,Auto"
+      Margin="20"
+      RowSpacing="12">
+
+    <!-- Список повідомлень -->
+    <ScrollViewer Grid.Row="0">
+        <ItemsControl ItemsSource="{Binding Messages}">
+
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Background="#252525"
+                            CornerRadius="8"
+                            Padding="12"
+                            Margin="0,0,0,8">
+
+                        <StackPanel Spacing="5">
+
+                            <TextBlock
+                                Text="{Binding Sender}"
+                                FontWeight="Bold"
+                                Foreground="#80B5FF"/>
+
+                            <TextBlock
+                                Text="{Binding Text}"
+                                TextWrapping="Wrap"
+                                Foreground="White"/>
+
+                            <TextBlock
+                                Text="{Binding Time, StringFormat='{}{0:HH:mm:ss}'}"
+                                FontSize="11"
+                                Foreground="#999999"/>
+
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+
+        </ItemsControl>
+    </ScrollViewer>
+
+    <!-- Поле введення та кнопка -->
+    <Grid Grid.Row="1"
+          ColumnDefinitions="*,Auto"
+          ColumnSpacing="8">
+
+        <TextBox Grid.Column="0"
+                 Text="{Binding MessageInput, UpdateSourceTrigger=PropertyChanged}"
+                 PlaceholderText="Напиши повідомлення..."/>
+
+        <Button Grid.Column="1"
+                Content="Send"
+                Command="{Binding SendMessageCommand}"
+                IsEnabled="{Binding !IsBusy}"/>
+
+    </Grid>
+
+</Grid>
+
+</Window>
